@@ -38,8 +38,31 @@ function str = repr(obj, parent)
       reprs = {'false', 'true'};
       str = reprs{obj + 1};
 
-    % numbers
-    case { 'double', 'int64' }
+    % floating-point numbers
+    case 'double'
+      format_double = @(x) local_format_double_scalar(x);
+      if numel(obj) == 1
+        str = format_double(obj);
+      elseif ndims(obj) == 2 && size(obj, 1) == 1
+        cel = arrayfun(format_double, obj, 'uniformoutput', false);
+        str = ['[', strjoin(cel, ', '), ']'];
+      else
+        cel = cell(1, size(obj, 1));
+        indices = repmat({':'}, 1, ndims(obj));
+        for row = 1:size(obj, 1)
+          indices{1} = row;
+          vals = squeeze(obj(indices{:}));
+          if numel(vals) == 1
+            cel{row} = format_double(vals);
+          else
+            cel{row} = ['[', strjoin(arrayfun(format_double, vals, 'uniformoutput', false), ', '), ']'];
+          end
+        end
+        str = ['[', strjoin(cel, ', '), ']'];
+      end
+
+    % integers
+    case 'int64'
       if numel(obj) == 1
         str = lower(num2str(obj));
       elseif ndims(obj) == 2 && size(obj, 1) == 1
@@ -71,14 +94,21 @@ function str = repr(obj, parent)
       fn = keys(obj);
       vals = values(obj);
       str = '';
-      for indx = 1:numel(vals)
-        new_parent = fn{indx};
-        current_item_repr = repr(vals{indx}, new_parent);
+      is_table_like = cellfun(@(v) isa(v, 'containers.Map') || ...
+        (iscell(v) && all(cellfun(@(el) isa(el, 'containers.Map'), v))), vals);
+      write_order = [find(~is_table_like), find(is_table_like)];
+      for k = 1:numel(write_order)
+        indx = write_order(k);
+        if nargin > 1
+          child_parent = [parent, '.', fn{indx}];
+        else
+          child_parent = fn{indx};
+        end
+        current_item_repr = repr(vals{indx}, child_parent);
         if isa(vals{indx}, 'containers.Map')
           if nargin > 1
             fmt_str = ['[', parent, '.%s]%s%s'];
             item = sprintf(fmt_str, fn{indx}, newline, current_item_repr);
-            new_parent = [parent, '.', fn{indx}];
           else
             item = sprintf("[%s]%s%s", fn{indx}, newline, current_item_repr);
           end
@@ -95,14 +125,21 @@ function str = repr(obj, parent)
       fn = fieldnames(obj);
       vals = struct2cell(obj);
       str = '';
-      for indx = 1:numel(vals)
-        new_parent = fn{indx};
-        current_item_repr = repr(vals{indx}, new_parent);
+      is_table_like = cellfun(@(v) isstruct(v) || ...
+        (iscell(v) && all(cellfun(@isstruct, v))), vals);
+      write_order = [find(~is_table_like), find(is_table_like)];
+      for k = 1:numel(write_order)
+        indx = write_order(k);
+        if nargin > 1
+          child_parent = [parent, '.', fn{indx}];
+        else
+          child_parent = fn{indx};
+        end
+        current_item_repr = repr(vals{indx}, child_parent);
         if isstruct(vals{indx})
           if nargin > 1
             fmt_str = ['[', parent, '.%s]%s%s'];
             item = sprintf(fmt_str, fn{indx}, newline, current_item_repr);
-            new_parent = [parent, '.', fn{indx}];
           else
             item = sprintf("[%s]%s%s", fn{indx}, newline, current_item_repr);
           end
@@ -128,3 +165,11 @@ function str = repr(obj, parent)
             'Cannot encode type as TOML: %s', class(obj))
   end
 end
+
+function out = local_format_double_scalar(x)
+  out = lower(num2str(x));
+  if isfinite(x) && floor(x) == x && ~contains(out, '.') && ~contains(out, 'e')
+    out = [out, '.0'];
+  end
+end
+
