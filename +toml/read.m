@@ -11,6 +11,7 @@ function toml_data = read(filename)
   else
     fid = fopen(filename, 'r', 'n', 'UTF-8');
     raw_text = fread(fid, [1 inf], '*char');
+    fclose(fid);
   end
 
   toml_data = toml.decode(raw_text);
@@ -25,6 +26,7 @@ function raw_text = read_utf8(filename)
       raw_text = [raw_text, char(c)];
       multi = [];
     elseif c < 192
+      fclose(fid);
       error('toml:InvalidUTF8', ...
         ['Bad UTF-8 in file ' filename]);
     else
@@ -34,6 +36,7 @@ function raw_text = read_utf8(filename)
       end
     end
   end
+  fclose(fid);
 end
 
 function b = get_continuation_byte(fid)
