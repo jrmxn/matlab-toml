@@ -6,6 +6,16 @@
 
 function map = struct_to_map(struct)
     if isstruct(struct)
+        if numel(struct) > 1
+            map = cell(size(struct));
+            for i = 1 : numel(struct)
+                map{i} = toml.struct_to_map(struct(i));
+            end
+            return;
+        elseif isempty(struct)
+            map = {};
+            return;
+        end
         map = containers.Map();
         fields = fieldnames(struct);
         for i = 1 : numel(fields)
